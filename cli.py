@@ -1,6 +1,8 @@
 import argparse
 from datetime import datetime
-from rest import delete_item, edit_item, add_item, add_user
+from rest import delete_item, edit_item, add_item, add_user, set_user
+from login import KEYRING_KEY, service_id
+import keyring
 
 def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(prog="chi-source")
@@ -12,6 +14,8 @@ def parser() -> argparse.ArgumentParser:
     result.add_argument("-d", action="store", type=int, help="delete memory with the given id")
     result.add_argument("-e", action="store", type=int, help="edit the memory with the given id using additional arguments, ie -e memory1 -t '11/1-' would change the time-frame of memory1 to 11/1-")
     result.add_argument("--add_user", action="store_true", help="add a new user, ignores all other flags")
+    result.add_argument("--set_user", action="store_true", help="set user, ignores all other flags")
+    result.add_argument("--user", action="store_true", help="print current user")
     return result
 
 
@@ -20,6 +24,11 @@ def main(arguments: list[str] | None = None) -> int:
     if result.add_user:
         add_user()
         return 0
+    if result.set_user:
+        set_user()
+        return 0
+    if result.user:
+        print(keyring.get_password(service_id, KEYRING_KEY))
     keywords = []
     reqall = False
     if result.k is not None:

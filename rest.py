@@ -2,8 +2,9 @@ import requests
 from datetime import datetime, timezone
 from typing import Any
 import requests
-from login import create_user
+from login import create_user, login
 import getpass
+import keyring
 
 #this is the url for our project, followed by :runQuery, which is needed to query
 url="https://firestore.googleapis.com/v1/projects/remember-me-6a13c/databases/(default)/documents:runQuery"
@@ -113,3 +114,7 @@ def add_user():
         return 0
     return 0
 
+def set_user():
+    username = input("Username: ")
+    password = getpass.getpass("Password: ", echo_char="*")
+    login(username, password)

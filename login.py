@@ -1,5 +1,10 @@
 import requests
 from datetime import datetime, timezone
+import keyring
+
+KEYRING_KEY = 'skibidi-toilet'
+service_id = 'remember-me-6a13c'
+
 
 def create_user(username,password):
     #url ends with /user because that is the collection this method adds to
@@ -18,35 +23,13 @@ def create_user(username,password):
     return 0
 
 def login(username,password):
-    url = "https://firestore.googleapis.com/v1/projects/remember-me-6a13c/databases/(default)/documents:runQuery"
-    payload = {
-        "structuredQuery": {
-            "from": [{"collectionId": "user"}],
-            "where": {
-                "compositeFilter": {
-                    "op": "AND",
-                    "filters": [
-                        {
-                            "fieldFilter": {
-                            "field": {"fieldPath": "username"},
-                            "op": "EQUAL",
-                            "value": {"stringValue": username}
-                            },
-                            "fieldFilter": {
-                            "field": {"fieldPath": "password"},
-                            "op": "EQUAL",
-                            "value": {"stringValue": password}
-                            }
-                        }
-                    ]
-                }
-            }
-        }
-    }
+    url = f"https://firestore.googleapis.com/v1/projects/remember-me-6a13c/databases/(default)/documents/users/{username}"
 
-    response = requests.post(url, json=payload)
-    #perhaps temporary, but when I tried it, this was the way If figured to see if the db actually found the username password pair
-    if len(response.json()[0]) == 2:
-        return username
+    response = requests.get(url)
+    data = response.json()
+    if data["fields"]["password"]["stringValue"] == password:
+        keyring.set_password(service_id, KEYRING_KEY, username)
+        return 0
     else:
+        print("Login failed")
         return 0

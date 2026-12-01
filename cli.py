@@ -1,6 +1,6 @@
 import argparse
 from datetime import datetime
-from rest import run_query, delete_item, edit_item, add_item
+from rest import delete_item, edit_item, add_item, add_user
 
 def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(prog="chi-source")
@@ -11,11 +11,15 @@ def parser() -> argparse.ArgumentParser:
     result.add_argument("-t", action="store", type=str, help="Time-frame to save, or to query by if used with -q. Format: M/D/Y_H-M/d/y_H")
     result.add_argument("-d", action="store", type=int, help="delete memory with the given id")
     result.add_argument("-e", action="store", type=int, help="edit the memory with the given id using additional arguments, ie -e memory1 -t '11/1-' would change the time-frame of memory1 to 11/1-")
+    result.add_argument("--add_user", action="store_true", help="add a new user, ignores all other flags")
     return result
 
 
 def main(arguments: list[str] | None = None) -> int:
     result = parser().parse_args(arguments)
+    if result.add_user:
+        add_user()
+        return 0
     keywords = []
     reqall = False
     if result.k is not None:

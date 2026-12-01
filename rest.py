@@ -1,15 +1,21 @@
 import requests
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from typing import Any
 import requests
 from login import create_user, login
 import getpass
 import keyring
+import time
+
+
 
 #this is the url for our project, followed by :runQuery, which is needed to query
-url="https://firestore.googleapis.com/v1/projects/remember-me-6a13c/databases/(default)/documents:runQuery"
-username="testuser1"
-#userurl
+url = "https://firestore.googleapis.com/v1/projects/remember-me-6a13c/databases/(default)/documents:runQuery"
+userid = "user"
+userurl = f"https://firestore.googleapis.com/v1/projects/remember-me-6a13c/databases/(default)/documents/users/{userid}/memories:runQuery"
+addfile_url = f"https://firestore.googleapis.com/v1/projects/remember-me-6a13c/databases/(default)/documents/users/{userid}/memories/"
+headers = {"Content-Type": "application/json"}
 #this is how the query has to be structured
 payload = {
     "structuredQuery" : {
@@ -26,68 +32,62 @@ payload = {
     }
 }
 
-#this sends the query
-x = requests.post(url, json=payload)
+
+
 
 def field_filter(field, op, value) -> dict:
     ff = {
-        "fieldFilter" : {
-            "field" : {"fieldPath": f"`{field}`"},
-            "op" : op,
-            "value" : value
-        }
+        "field" : {"fieldPath": f"`{field}`"},
+        "op" : op,
+        "value" : value
     }
     return ff
 
-    def run_query(keywords:list[str]=None, timeframe:list[datetime]=None, savedate:datetime=None, reqall:bool=False) -> int:
-        memory = {
-            "keywords" : "",
-            "fromdate" : "",
-            "todate" : "",
-            "savedate" : "",
-        }
-        memories = []
-        filters = []
-        if timeframe:
-            filters.append(fieldfilter("date-start", "GREATER_THAN_OR_EQUAL", { "timestampValue" : timeframe[0].astimezone(timezone.utc).isoformat().replace("+00:00","Z")}))
-            filters.append(fieldfilter("date-end", "LESS_THAN_OR_EQUAL", { "timestampValue" : timeframe[1].astimezone(timezone.utc).isoformat().replace("+00:00","Z")}))
-        if timeframe is None and savedate:
-            filters.append(fieldfilter("date-start", "GREATER_THAN_OR_EQUAL", { "timestampValue" : savedate.astimezone(timezone.utc).isoformat().replace("+00:00","Z")}))
-        if keywords is not None and len(keywords) > 0:
-            filters.append(fieldfilter("data", "ARRAY_CONTAINS_ANY", keywords))
-        if keywords is not None and len(keywords) > 0:
-            payload = {
-                "structuredQuery" : {
-                    "from" : [{"collectionId": "memories", "allDescendants": True}],
-                    "where" : {
-                        "fieldFilter" : {
-                            "field" : {"fieldPath" : "data"},
-                            "op" : "ARRAY_CONTAINS_ANY",
-                            "value" : {
-                                "arrayValue" : {
-                                    "values": [{"stringValue": k} for k in keywords]
-                                }
-                            },
-                        }
-                    },
-                }
-            }
-            x= requests.post(url, json=payload)
-            print(x.text)
+def run_query(keywords:list[str]=None, timeframe:list[str]=None, savedate:str=None, reqall:bool=False) -> list[dict]:
 
-        return 0
+    filters = []
+    if timeframe:
+        filters.append(field_filter("date-start", "GREATER_THAN_OR_EQUAL",{"timestampValue": timeframe[0]}))
+        filters.append(field_filter("date-end", "LESS_THAN_OR_EQUAL",{"timestampValue": timeframe[1]}))
+    elif savedate:
+        filters.append(field_filter("date-start", "GREATER_THAN_OR_EQUAL",{"timestampValue": savedate}))
+
+    query = {"from": [{"collectionId": "memories"}]}
+
+    if len(filters) == 1:
+        query["where"] = filters[0]
+    elif len(filters) > 1:
+        query["where"] = {"compositeFilter": {"op": "AND", "filters": filters}}
+
+    resp = requests.post(userurl, json={"structuredQuery": query})
+
+    return [r["document"] for r in resp.json() if "document" in r]
+
 
 def delete_item(itemid:Any) -> int:
 
     return 0
 
-def edit_item(itemid:Any, keywords:list[str], timeframe:list[datetime], savedate:datetime) -> int:
+def edit_item(itemid:Any, keywords:list[str], timeframe:list[str], savedate:str) -> int:
 
     return 0
 
-def add_item(keywords:list[str], timeframe:list[datetime], savedate:datetime) -> int:
+def add_item(keywords:list[str], timeframe:list[str]=None, savedate:str=None) -> int:
 
+    savedate = savedate or datetime.now(timezone.utc).isoformat().replace("+00:00","Z")
+
+    datapoint = {
+        "fields": {
+            "data": {"arrayValue": {"values": [{"stringValue": k} for k in keywords]}},
+            "date-start": {"timestampValue": timeframe[0]},
+            "date-end": {"timestampValue": timeframe[1]},
+            "date-saved": {"timestampValue": savedate},
+        }
+    }
+
+    x = requests.post(addfile_url, headers=headers, json=datapoint)
     return 0
+
 
 def add_user():
     username = input("Choose a Username at least 4 characters long: ")

@@ -14,7 +14,6 @@ def parser() -> argparse.ArgumentParser:
     result.add_argument("--add_user", action="store_true", help="add a new user, ignores all other flags")
     return result
 
-
 def main(arguments: list[str] | None = None) -> int:
     result = parser().parse_args(arguments)
     if result.add_user:
@@ -22,6 +21,7 @@ def main(arguments: list[str] | None = None) -> int:
         return 0
     keywords = []
     reqall = False
+    print(result)
     if result.k is not None:
         keywords = result.k.split(",")
     elif result.K is not None:
@@ -33,7 +33,7 @@ def main(arguments: list[str] | None = None) -> int:
     timeframe = []
     if result.t is not None:
         timeframe = timeparse(result.t)
-    if result.q is not None:
+    if result.q is True:
         run_query(keywords, timeframe, savedate, reqall)
     elif result.d is not None:
         delete_item(result.d)
@@ -43,7 +43,7 @@ def main(arguments: list[str] | None = None) -> int:
         add_item(keywords, timeframe, savedate)
     return 0
 
-def timeparse(times: str) -> list[datetime]:
+def timeparse(times: str) -> list[timezone]:
     times = times.split("-")
     timesarr = []
     for item in times:
@@ -74,7 +74,8 @@ def timeparse(times: str) -> list[datetime]:
         timesarr[0] = datetime.min.strftime("%m-%d-%Y %H:%M:%S")
     elif timesarr[1] is None:
         timesarr[1] = datetime.max.strftime("%m-%d-%Y %H:%M:%S")
-    return timesarr
+
+    return [timesarr[0].astimezone(timezone.utc).isoformat().replace("+00:00","Z"), timesarr[1].astimezone(timezone.utc).isoformat().replace("+00:00","Z")]
 
 
 if __name__ == "__main__":

@@ -72,18 +72,25 @@ def edit_item(itemid:Any, keywords:list[str], timeframe:list[str], savedate:str)
 
     return 0
 
-def add_item(keywords:list[str], timeframe:list[str]=None, savedate:str=None) -> int:
-
+def add_item(keywords:list[str], timeframe:list[str] | None, savedate:str | None) -> int:
     savedate = savedate or datetime.now(timezone.utc).isoformat().replace("+00:00","Z")
-
-    datapoint = {
-        "fields": {
-            "data": {"arrayValue": {"values": [{"stringValue": k} for k in keywords]}},
-            "date-start": {"timestampValue": timeframe[0]},
-            "date-end": {"timestampValue": timeframe[1]},
-            "date-saved": {"timestampValue": savedate},
+    if timeframe is not None:
+        datapoint = {
+            "fields": {
+                "data": {"arrayValue": {"values": [{"stringValue": k} for k in keywords]}},
+                "date-start": {"timestampValue": timeframe[0]},
+                "date-end": {"timestampValue": timeframe[1]},
+                "date-saved": {"timestampValue": savedate},
+            }
         }
-    }
+    else:
+        datapoint = {
+            "fields": {
+                "data": {"arrayValue": {"values": [{"stringValue": k} for k in keywords]}},
+                "date-saved": {"timestampValue": savedate},
+            }
+        }
+
 
     x = requests.post(addfile_url, headers=headers, json=datapoint)
     return 0

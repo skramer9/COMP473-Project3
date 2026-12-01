@@ -39,7 +39,7 @@ def main(arguments: list[str] | None = None) -> int:
     savedate = datetime.now
     if result.s is not None:
         savedate = timeparse(result.s)[0]
-    timeframe = []
+    timeframe = None
     if result.t is not None:
         timeframe = timeparse(result.t)
     if result.q is True:

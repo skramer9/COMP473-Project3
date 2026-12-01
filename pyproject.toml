@@ -1,0 +1,9 @@
+[project]
+name = "comp473-project3"
+version = "0.1.0"
+requires-python = ">=3.14"
+dependencies = [
+    "keyring>=25.7.0",
+    "requests>=2.34.2",
+    "responses>=0.26.3",
+]

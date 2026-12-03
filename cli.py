@@ -89,16 +89,16 @@ def _to_iso_utc(dt: datetime) -> str:
     return dt.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
-def timeparse(times: str) -> list[str]:
+def timeparse(times: str) -> list[str | None]:
     start_s, sep, end_s = times.partition("-")
 
-    start = _parse_one(start_s) if start_s.strip() else MIN_DT
+    start = _to_iso_utc(_parse_one(start_s)) if start_s.strip() else None
     if not sep:
         end = start
     else:
-        end = _parse_one(end_s) if end_s.strip() else MAX_DT
+        end = _to_iso_utc(_parse_one(end_s)) if end_s.strip() else None
 
-    return [_to_iso_utc(start), _to_iso_utc(end)]
+    return [start, end]
 
 
 if __name__ == "__main__":

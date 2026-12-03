@@ -49,16 +49,19 @@ def field_filter(field, op, value) -> dict:
 def run_query(keywords:list[str]=None, timeframe:list[str]=None, savedate:str=None, reqall:bool=False) -> list[dict]:
     filters = []
     if timeframe is not None:
-        filters.append(field_filter("date-start", "GREATER_THAN_OR_EQUAL",{"timestampValue": timeframe[0]}))
-        filters.append(field_filter("date-end", "LESS_THAN_OR_EQUAL",{"timestampValue": timeframe[1]}))
+        if timeframe[0] is not None:
+            filters.append(field_filter("date-start", "GREATER_THAN_OR_EQUAL",{"timestampValue": timeframe[0]}))
+        if timeframe[1] is not None:
+            filters.append(field_filter("date-end", "LESS_THAN_OR_EQUAL",{"timestampValue": timeframe[1]}))
     if savedate is not None:
         filters.append(field_filter("date-saved", "GREATER_THAN_OR_EQUAL",{"timestampValue": savedate}))
     if keywords is not None:
         filters.append(field_filter(
             "data", "ARRAY_CONTAINS_ANY",
-            {"arrayValue": {"values": [{"stringValue": k} for k in keywords]}},
+            {"arrayValue": {"values": [{"stringValue": k.lstrip(" ").lower()} for k in keywords]}},
         ))
     query = {"from": [{"collectionId": "memories"}]}
+    print(filters)
 
     if len(filters) == 1:
         query["where"] = filters[0]
@@ -84,8 +87,11 @@ def run_query(keywords:list[str]=None, timeframe:list[str]=None, savedate:str=No
 
 def unpack_output(docs:list) -> int:
     for row in docs:
-        name = row["name"].split("/")[-1]
-        print("id: ", name)
+        if "name" in row:
+            name = row["name"].split("/")[-1]
+            print("id: ", name)
+        else:
+            print("Added item to your memories")
         keyword = row["fields"]["data"]["arrayValue"]["values"]
         wordlist = []
         for item in keyword:
@@ -99,35 +105,59 @@ def unpack_output(docs:list) -> int:
             print("date saved: ", row["fields"]["date-saved"]["timestampValue"])
     return 0
 
-def delete_item(itemid:Any) -> int:
+def delete_item(itemid:str) -> int:
+    delurl = addfile_url + itemid
+    x = requests.delete(url=delurl, headers=headers)
+    if x.status_code == 200:
+        print("Deleted item with id ", itemid)
 
     return 0
 
-def edit_item(itemid:Any, keywords:list[str], timeframe:list[str], savedate:str) -> int:
+def edit_item(itemid:Any, keywords:list[str] | None, timeframe:list[str | None] | None, savedate:str | None) -> int:
+    editurl = addfile_url + itemid
+    paramlist = []
+    payload = {"fields" :{}}
 
-    return 0
-
-def add_item(keywords:list[str], timeframe:list[str] | None, savedate:str | None) -> int:
-    savedate = savedate or datetime.now(timezone.utc).isoformat().replace("+00:00","Z")
     if timeframe is not None:
-        datapoint = {
-            "fields": {
-                "data": {"arrayValue": {"values": [{"stringValue": k} for k in keywords]}},
-                "date-start": {"timestampValue": timeframe[0]},
-                "date-end": {"timestampValue": timeframe[1]},
-                "date-saved": {"timestampValue": savedate},
-            }
-        }
-    else:
-        datapoint = {
-            "fields": {
-                "data": {"arrayValue": {"values": [{"stringValue": k} for k in keywords]}},
-                "date-saved": {"timestampValue": savedate},
-            }
-        }
+        if timeframe[0] is not None:
+            paramlist.append("date-start")
+            payload["fields"]["date-start"] = {"timestampValue": timeframe[0]}
+        if timeframe[1] is not None:
+            paramlist.append("date-end")
+            payload["fields"]["date-end"] = {"timestampValue": timeframe[1]}
+    if savedate is not None:
+        paramlist.append("date-saved")
+        payload["fields"]["date-saved"] = {"timestampValue": savedate}
+    if keywords is not None:
+        paramlist.append("data")
+        payload["fields"]["data"] = {"arrayValue": {"values": [{"stringValue": k.lstrip(" ")} for k in keywords]}}
+    params = {
+        "updateMask.fieldPaths": paramlist,
+        "currentDocument.exists": "true",
+    }
 
+    x = requests.patch(url=editurl, params=params, json=payload, headers=headers)
+    print(x.status_code)
+    print(x.json())
+    return 0
+
+def add_item(keywords:list[str], timeframe:list[str | None] | None, savedate:str | None) -> int:
+    savedate = savedate or datetime.now(timezone.utc).isoformat().replace("+00:00","Z")
+    datapoint = {
+        "fields": {
+            "data": {"arrayValue": {"values": [{"stringValue": k.lstrip(" ")} for k in keywords]}},
+        }
+    }
+    if timeframe is not None:
+        if timeframe[0] is not None:
+            datapoint["fields"]["date-start"] = {"timestampValue": timeframe[0]}
+        if timeframe[1] is not None:
+            datapoint["fields"]["date-end"] = {"timestampValue": timeframe[1]}
+    datapoint["fields"]["date-saved"] = {"timestampValue": savedate}
 
     x = requests.post(addfile_url, headers=headers, json=datapoint)
+    out = [datapoint]
+    unpack_output(out)
     return 0
 
 

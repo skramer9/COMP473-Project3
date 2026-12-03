@@ -1,8 +1,13 @@
 import argparse
-from datetime import datetime
-from rest import delete_item, edit_item, add_item, add_user, set_user
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
+from rest import delete_item, edit_item, add_item, add_user, set_user, run_query
 from login import KEYRING_KEY, service_id
 import keyring
+
+LOCAL_TZ = ZoneInfo("America/Chicago")
+MIN_DT = datetime(1, 1, 1, tzinfo=timezone.utc)                    # Firestore's minimum
+MAX_DT = datetime(9999, 12, 31, 23, 59, 59, tzinfo=timezone.utc)   # Firestore's maximum
 
 def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(prog="chi-source")
@@ -11,8 +16,8 @@ def parser() -> argparse.ArgumentParser:
     result.add_argument("-K", action="store", type=str, help="Search for memories with ALL of these keywords")
     result.add_argument("-s", action="store", type=str, help="Date saved, automatically set to date when saving by default, or used to query by date saved with -q. Format same as: M/D/Y_H-M/d/y_H")
     result.add_argument("-t", action="store", type=str, help="Time-frame to save, or to query by if used with -q. Format: M/D/Y_H-M/d/y_H")
-    result.add_argument("-d", action="store", type=int, help="delete memory with the given id")
-    result.add_argument("-e", action="store", type=int, help="edit the memory with the given id using additional arguments, ie -e memory1 -t '11/1-' would change the time-frame of memory1 to 11/1-")
+    result.add_argument("-d", action="store", type=str, help="delete memory with the given id")
+    result.add_argument("-e", action="store", type=str, help="edit the memory with the given id using additional arguments, ie -e memory1 -t '11/1-' would change the time-frame of memory1 to 11/1-")
     result.add_argument("--add_user", action="store_true", help="add a new user, ignores all other flags")
     result.add_argument("--set_user", action="store_true", help="set user, ignores all other flags")
     result.add_argument("--user", action="store_true", help="print current user")
@@ -28,21 +33,24 @@ def main(arguments: list[str] | None = None) -> int:
         return 0
     if result.user:
         print(keyring.get_password(service_id, KEYRING_KEY))
-    keywords = []
+        return 0
+
+    keywords = None
     reqall = False
-    print(result)
+
     if result.k is not None:
         keywords = result.k.split(",")
     elif result.K is not None:
         keywords = result.K.split(",")
         reqall = True
-    savedate = datetime.now
+
+    savedate = None
     if result.s is not None:
         savedate = timeparse(result.s)[0]
     timeframe = None
     if result.t is not None:
         timeframe = timeparse(result.t)
-    if result.q is True:
+    if result.q:
         run_query(keywords, timeframe, savedate, reqall)
     elif result.d is not None:
         delete_item(result.d)
@@ -52,41 +60,46 @@ def main(arguments: list[str] | None = None) -> int:
         add_item(keywords, timeframe, savedate)
     return 0
 
-def timeparse(times: str) -> list[timezone]:
-    times = times.split("-")
-    timesarr = []
-    for item in times:
-        if item != "":
-            timesfull = ["","","",""]
-            monthday = item.split("/")
-            timesfull[0] = "0" + monthday[0] if len(monthday[0]) == 1 else monthday[0]
-            timesfull[1] = "0" + monthday[1] if len(monthday[1]) == 1 else monthday[1]
-            if len(monthday) > 2:
-                yearhour = monthday[2].split("_")
-                timesfull[2] = "20" + yearhour[0] if len(yearhour[0]) == 2 else yearhour[0]
-                if len(yearhour) > 1:
-                    hours = yearhour[1]
-                    if len(hours) > 2:
-                        timenum = hours[:1] if len(hours) == 3 else hours[:2]
-                        timesfull[3] = str(12 + int(timenum)) if "am" in str.lower(hours) else str(timenum)
-                    else:
-                        timesfull[3] = "0" + hours if len(hours) == 1 else hours
-            timesfull[2] = "2026" if timesfull[2] == "" else timesfull[2]
-            timesfull[3] = "00" if timesfull[3] == "" else timesfull[3]
-            timefinal = datetime.strptime(timesfull[0] + "-" + timesfull[1] + "-" + timesfull[2] + " " + timesfull[3] + ":00:00", "%m-%d-%Y %H:%M:%S")
-            timesarr.append(timefinal)
-        else:
-            timesarr.append(None)
-    if len(timesarr) == 1:
-        timesarr.append(timesarr[0])
-    elif timesarr[0] is None:
-        timesarr[0] = datetime.min.strftime("%m-%d-%Y %H:%M:%S")
-    elif timesarr[1] is None:
-        timesarr[1] = datetime.max.strftime("%m-%d-%Y %H:%M:%S")
+def _parse_one(item: str) -> datetime:
+    date_part, _, hour_part = item.strip().partition("_")
+    parts = date_part.split("/")
 
-    return [timesarr[0].astimezone(timezone.utc).isoformat().replace("+00:00","Z"), timesarr[1].astimezone(timezone.utc).isoformat().replace("+00:00","Z")]
+    month, day = int(parts[0]), int(parts[1])
+    if len(parts) > 2:
+        year = int(parts[2])
+        if year < 100:
+            year += 2000
+    else:
+        year = datetime.now(LOCAL_TZ).year
+
+    hour = 0
+    if hour_part:
+        h = hour_part.lower()
+        is_pm, is_am = h.endswith("pm"), h.endswith("am")
+        hour = int(h.removesuffix("pm").removesuffix("am"))
+        if is_pm and hour < 12:
+            hour += 12
+        elif is_am and hour == 12:
+            hour = 0
+
+    return datetime(year, month, day, hour, tzinfo=LOCAL_TZ)
+
+
+def _to_iso_utc(dt: datetime) -> str:
+    return dt.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def timeparse(times: str) -> list[str]:
+    start_s, sep, end_s = times.partition("-")
+
+    start = _parse_one(start_s) if start_s.strip() else MIN_DT
+    if not sep:
+        end = start
+    else:
+        end = _parse_one(end_s) if end_s.strip() else MAX_DT
+
+    return [_to_iso_utc(start), _to_iso_utc(end)]
 
 
 if __name__ == "__main__":
     raise SystemExit(main())
-

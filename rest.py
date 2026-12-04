@@ -60,8 +60,8 @@ def run_query(keywords:list[str]=None, timeframe:list[str]=None, savedate:str=No
             "data", "ARRAY_CONTAINS_ANY",
             {"arrayValue": {"values": [{"stringValue": k.lstrip(" ").lower()} for k in keywords]}},
         ))
-    query = {"from": [{"collectionId": "memories"}]}
     print(filters)
+    query = {"from": [{"collectionId": "memories"}]}
 
     if len(filters) == 1:
         query["where"] = filters[0]
@@ -114,7 +114,7 @@ def delete_item(itemid:str) -> int:
     return 0
 
 def edit_item(itemid:Any, keywords:list[str] | None, timeframe:list[str | None] | None, savedate:str | None) -> int:
-    editurl = addfile_url + itemid
+    editurl = addfile_url + itemid + "/"
     paramlist = []
     payload = {"fields" :{}}
 
@@ -130,7 +130,7 @@ def edit_item(itemid:Any, keywords:list[str] | None, timeframe:list[str | None] 
         payload["fields"]["date-saved"] = {"timestampValue": savedate}
     if keywords is not None:
         paramlist.append("data")
-        payload["fields"]["data"] = {"arrayValue": {"values": [{"stringValue": k.lstrip(" ")} for k in keywords]}}
+        payload["fields"]["data"] = {"arrayValue": {"values": [{"stringValue": k.lstrip(" ").lower()} for k in keywords]}}
     params = {
         "updateMask.fieldPaths": paramlist,
         "currentDocument.exists": "true",
@@ -145,7 +145,7 @@ def add_item(keywords:list[str], timeframe:list[str | None] | None, savedate:str
     savedate = savedate or datetime.now(timezone.utc).isoformat().replace("+00:00","Z")
     datapoint = {
         "fields": {
-            "data": {"arrayValue": {"values": [{"stringValue": k.lstrip(" ")} for k in keywords]}},
+            "data": {"arrayValue": {"values": [{"stringValue": k.lstrip(" ").lower()} for k in keywords]}},
         }
     }
     if timeframe is not None:

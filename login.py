@@ -26,9 +26,13 @@ def login(username,password):
     url = f"https://firestore.googleapis.com/v1/projects/remember-me-6a13c/databases/(default)/documents/users/{username}"
 
     response = requests.get(url)
+    if response.status_code != 200:
+        print("Login failed")
+        return 0
     data = response.json()
     if data["fields"]["password"]["stringValue"] == password:
         keyring.set_password(service_id, KEYRING_KEY, username)
+        print("Login successful. User: " + username)
         return 0
     else:
         print("Login failed")

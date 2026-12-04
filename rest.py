@@ -1,7 +1,7 @@
 import requests
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
-from typing import Any
+from typing import Any, Dict
 import requests
 from login import create_user, login
 import getpass
@@ -50,11 +50,11 @@ def run_query(keywords:list[str]=None, timeframe:list[str]=None, savedate:str=No
     filters = []
     if timeframe is not None:
         if timeframe[0] is not None:
-            filters.append(field_filter("date-start", "GREATER_THAN_OR_EQUAL",{"timestampValue": timeframe[0]}))
+            filters.append(field_filter("date_start", "GREATER_THAN_OR_EQUAL",{"timestampValue": timeframe[0]}))
         if timeframe[1] is not None:
-            filters.append(field_filter("date-end", "LESS_THAN_OR_EQUAL",{"timestampValue": timeframe[1]}))
+            filters.append(field_filter("date_end", "LESS_THAN_OR_EQUAL",{"timestampValue": timeframe[1]}))
     if savedate is not None:
-        filters.append(field_filter("date-saved", "GREATER_THAN_OR_EQUAL",{"timestampValue": savedate}))
+        filters.append(field_filter("date_saved", "GREATER_THAN_OR_EQUAL",{"timestampValue": savedate}))
     if keywords is not None:
         filters.append(field_filter(
             "data", "ARRAY_CONTAINS_ANY",
@@ -97,12 +97,12 @@ def unpack_output(docs:list) -> int:
         for item in keyword:
             wordlist.append(item["stringValue"].lstrip(" "))
         print("keywords: ", wordlist)
-        if "date-start" in row["fields"]:
-            print("start date: ", row["fields"]["date-start"]["timestampValue"])
-        if "date-end" in row["fields"]:
-            print("end date: ", row["fields"]["date-end"]["timestampValue"])
-        if "date-saved" in row["fields"]:
-            print("date saved: ", row["fields"]["date-saved"]["timestampValue"])
+        if "date_start" in row["fields"]:
+            print("start date: ", row["fields"]["date_start"]["timestampValue"])
+        if "date_end" in row["fields"]:
+            print("end date: ", row["fields"]["date_end"]["timestampValue"])
+        if "date_saved" in row["fields"]:
+            print("date saved: ", row["fields"]["date_saved"]["timestampValue"])
     return 0
 
 def delete_item(itemid:str) -> int:
@@ -120,25 +120,28 @@ def edit_item(itemid:Any, keywords:list[str] | None, timeframe:list[str | None] 
 
     if timeframe is not None:
         if timeframe[0] is not None:
-            paramlist.append("date-start")
-            payload["fields"]["date-start"] = {"timestampValue": timeframe[0]}
+            paramlist.append("date_start")
+            payload["fields"]["date_start"] = {"timestampValue": timeframe[0]}
         if timeframe[1] is not None:
-            paramlist.append("date-end")
-            payload["fields"]["date-end"] = {"timestampValue": timeframe[1]}
+            paramlist.append("date_end")
+            payload["fields"]["date_end"] = {"timestampValue": timeframe[1]}
     if savedate is not None:
-        paramlist.append("date-saved")
-        payload["fields"]["date-saved"] = {"timestampValue": savedate}
+        paramlist.append("date_saved")
+        payload["fields"]["date_saved"] = {"timestampValue": savedate}
     if keywords is not None:
         paramlist.append("data")
         payload["fields"]["data"] = {"arrayValue": {"values": [{"stringValue": k.lstrip(" ").lower()} for k in keywords]}}
     params = {
-        "updateMask.fieldPaths": paramlist,
         "currentDocument.exists": "true",
     }
+    for p in paramlist:
+        params.update({"updateMask.fieldPaths" : p})
 
     x = requests.patch(url=editurl, params=params, json=payload, headers=headers)
-    print(x.status_code)
-    print(x.json())
+    if x.status_code == 200:
+        print("Updated item with id ", itemid)
+    else:
+        print("Failed to update item with id ", itemid)
     return 0
 
 def add_item(keywords:list[str], timeframe:list[str | None] | None, savedate:str | None) -> int:
@@ -150,10 +153,10 @@ def add_item(keywords:list[str], timeframe:list[str | None] | None, savedate:str
     }
     if timeframe is not None:
         if timeframe[0] is not None:
-            datapoint["fields"]["date-start"] = {"timestampValue": timeframe[0]}
+            datapoint["fields"]["date_start"] = {"timestampValue": timeframe[0]}
         if timeframe[1] is not None:
-            datapoint["fields"]["date-end"] = {"timestampValue": timeframe[1]}
-    datapoint["fields"]["date-saved"] = {"timestampValue": savedate}
+            datapoint["fields"]["date_end"] = {"timestampValue": timeframe[1]}
+    datapoint["fields"]["date_saved"] = {"timestampValue": savedate}
 
     x = requests.post(addfile_url, headers=headers, json=datapoint)
     out = [datapoint]

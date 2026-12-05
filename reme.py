@@ -10,11 +10,10 @@ MIN_DT = datetime(1, 1, 1, tzinfo=timezone.utc)                    # Firestore's
 MAX_DT = datetime(9999, 12, 31, 23, 59, 59, tzinfo=timezone.utc)   # Firestore's maximum
 
 def parser() -> argparse.ArgumentParser:
-    result = argparse.ArgumentParser(prog="chi-source")
+    result = argparse.ArgumentParser(prog="reme")
     result.add_argument("-q", action="store_true", help="Query the database based on other arguments")
-    result.add_argument("-k", action="store", type=str, help="Search for memories with ONE OR MORE of these keywords")
-    result.add_argument("-K", action="store", type=str, help="Search for memories with ALL of these keywords")
-    result.add_argument("-s", action="store", type=str, help="Date saved, automatically set to date when saving by default, or used to query by date saved with -q. Format same as: M/D/Y_H-M/d/y_H")
+    result.add_argument("-k", action="store", type=str, help="ADD or SEARCH for memories with one or more of these keywords")
+    result.add_argument("-s", action="store", type=str, help="Date saved, automatically set to date when saving by default, or used to query by date saved with -q. Format as: M/D/Y_H")
     result.add_argument("-t", action="store", type=str, help="Time-frame to save, or to query by if used with -q. Format: M/D/Y_H-M/d/y_H")
     result.add_argument("-d", action="store", type=str, help="delete memory with the given id")
     result.add_argument("-e", action="store", type=str, help="edit the memory with the given id using additional arguments, ie -e memory1 -t '11/1-' would change the time-frame of memory1 to 11/1-")
@@ -40,9 +39,6 @@ def main(arguments: list[str] | None = None) -> int:
 
     if result.k is not None:
         keywords = result.k.split(",")
-    elif result.K is not None:
-        keywords = result.K.split(",")
-        reqall = True
 
     savedate = None
     if result.s is not None:

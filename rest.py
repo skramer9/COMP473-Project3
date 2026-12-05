@@ -48,26 +48,18 @@ def field_filter(field, op, value) -> dict:
 
 def run_query(keywords:list[str]=None, timeframe:list[str]=None, savedate:str=None, reqall:bool=False) -> list[dict]:
     filters = []
-    if timeframe is not None:
-        if timeframe[0] is not None:
-            filters.append(field_filter("date_start", "GREATER_THAN_OR_EQUAL",{"timestampValue": timeframe[0]}))
-        if timeframe[1] is not None:
-            filters.append(field_filter("date_end", "LESS_THAN_OR_EQUAL",{"timestampValue": timeframe[1]}))
-    if savedate is not None:
-        filters.append(field_filter("date_saved", "GREATER_THAN_OR_EQUAL",{"timestampValue": savedate}))
     if keywords is not None:
         filters.append(field_filter(
             "data", "ARRAY_CONTAINS_ANY",
             {"arrayValue": {"values": [{"stringValue": k.lstrip(" ").lower()} for k in keywords]}},
         ))
-    print(filters)
+
     query = {"from": [{"collectionId": "memories"}]}
 
     if len(filters) == 1:
         query["where"] = filters[0]
     elif len(filters) > 1:
         query["where"] = {"compositeFilter": {"op": "AND", "filters": filters}}
-
     resp = requests.post(userurl, json={"structuredQuery": query})
     body = resp.json()
 
@@ -77,6 +69,19 @@ def run_query(keywords:list[str]=None, timeframe:list[str]=None, savedate:str=No
 
     docs = [r["document"] for r in body if "document" in r]
 
+    if timeframe is not None:
+        if timeframe[0] is not None:
+            docs = [d for d in docs
+                    if "date_start" in d["fields"]
+                    and d["fields"]["date_start"]["timestampValue"] >= timeframe[0]]
+        if timeframe[1] is not None:
+            docs = [d for d in docs
+                    if "date_end" in d["fields"]
+                    and d["fields"]["date_end"]["timestampValue"] <= timeframe[1]]
+    if savedate is not None:
+        docs = [d for d in docs
+                if "date_saved" in d["fields"]
+                and d["fields"]["date_saved"]["timestampValue"] >= savedate]
     if reqall and keywords:
         docs = [
             d for d in docs
@@ -117,6 +122,9 @@ def edit_item(itemid:Any, keywords:list[str] | None, timeframe:list[str | None] 
     editurl = addfile_url + itemid + "/"
     paramlist = []
     payload = {"fields" :{}}
+    if keywords is not None:
+        paramlist.append("data")
+        payload["fields"]["data"] = {"arrayValue": {"values": [{"stringValue": k.lstrip(" ").lower()} for k in keywords]}}
 
     if timeframe is not None:
         if timeframe[0] is not None:
@@ -128,9 +136,7 @@ def edit_item(itemid:Any, keywords:list[str] | None, timeframe:list[str | None] 
     if savedate is not None:
         paramlist.append("date_saved")
         payload["fields"]["date_saved"] = {"timestampValue": savedate}
-    if keywords is not None:
-        paramlist.append("data")
-        payload["fields"]["data"] = {"arrayValue": {"values": [{"stringValue": k.lstrip(" ").lower()} for k in keywords]}}
+
     params = {
         "currentDocument.exists": "true",
     }
